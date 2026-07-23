@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Edukasi Mitigasi Bencana VR - ASEAN Innovation</title>
+    
+    <!-- A-Frame VR Library -->
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <!-- A-Frame Environment Component for easy beautiful landscapes -->
+    <script src="https://unpkg.com/aframe-environment-component@1.3.3/dist/aframe-environment-component.min.js"></script>
+    <!-- Tailwind CSS for the 2D UI Overlay (National Geographic Style) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@300;400;600&display=swap');
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 999;
+            background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.9)), url('https://images.unsplash.com/photo-1542382257-80da9fb9f5c5?q=80&w=2000&auto=format&fit=crop') center/cover;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease-in-out;
+        }
+
+        .natgeo-border {
+            border: 12px solid #FFCC00; /* NatGeo Yellow */
+            padding: 40px;
+            max-width: 800px;
+            text-align: center;
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+        }
+
+        .natgeo-title {
+            font-family: 'Playfair Display', serif;
+            font-size: 3rem;
+            color: #FFFFFF;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 20px;
+        }
+
+        .natgeo-text {
+            color: #DDDDDD;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            margin-bottom: 30px;
+        }
+
+        .start-btn {
+            background-color: #FFCC00;
+            color: #000;
+            font-weight: bold;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 1px;
+        }
+
+        .start-btn:hover {
+            background-color: #FFFFFF;
+            transform: scale(1.05);
+        }
+
+        /* Hide A-frame loading screen slightly to prioritize our UI */
+        .a-loader-title { color: #FFCC00 !important; }
+    </style>
+
+    <script>
+        // State Management Component
+        AFRAME.registerComponent('game-manager', {
+            init: function () {
+                this.currentState = 'hub'; // hub, gempa, tsunami, putingbeliung
+                this.uiText = document.querySelector('#instruction-text');
+                this.mainHub = document.querySelector('#main-hub');
+                
+                // Environments & Objects
+                this.env = document.querySelector('#world-env');
+                this.earthquakeRig = document.querySelector('#rig');
+                this.waterPlane = document.querySelector('#tsunami-water');
+                this.tornadoGroup = document.querySelector('#tornado-effect');
+                
+                // Disaster Specific Objects
+                this.objMeja = document.querySelector('#obj-meja');
+                this.objMenara = document.querySelector('#obj-menara');
+                this.objBunker = document.querySelector('#obj-bunker');
+
+                // Bind methods
+                this.startGempa = this.startGempa.bind(this);
+                this.startTsunami = this.startTsunami.bind(this);
+                this.startPutingBeliung = this.startPutingBeliung.bind(this);
+                this.returnToHub = this.returnToHub.bind(this);
+                this.winCondition = this.winCondition.bind(this);
+
+                // Listen to buttons
+                document.querySelector('#btn-gempa').addEventListener('click', this.startGempa);
+                document.querySelector('#btn-tsunami').addEventListener('click', this.startTsunami);
+                document.querySelector('#btn-putingbeliung').addEventListener('click', this.startPutingBeliung);
+                
+                // Listen to safe zones
+                this.objMeja.addEventListener('click', () => { if(this.currentState === 'gempa') this.winCondition(); });
+                this.objMenara.addEventListener('click', () => { if(this.currentState === 'tsunami') this.winCondition(); });
+                this.objBunker.addEventListener('click', () => { if(this.currentState === 'putingbeliung') this.winCondition(); });
+            },
+
+            setInstruction: function(text, color) {
+                this.uiText.setAttribute('value', text);
+                this.uiText.setAttribute('color', color || '#FFFFFF');
+            },
+
+            hideHub: function() {
+                this.mainHub.setAttribute('visible', 'false');
+                this.mainHub.object3D.position.y = -100; // Move out of way for raycaster
+            },
+
+            showHub: function() {
+                this.mainHub.setAttribute('visible', 'true');
+                this.mainHub.object3D.position.y = 1.5;
+                this.setInstruction('PILIH SIMULASI BENCANA:\nArahkan kursor lalu klik', '#FFCC00');
+                this.currentState = 'hub';
+                
+                // Reset Environment
+                this.env.setAttribute('environment', 'preset: forest; skyType: atmosphere; lighting: distant');
+                this.earthquakeRig.removeAttribute('animation__shake');
+                this.waterPlane.setAttribute('visible', 'false');
+                this.waterPlane.object3D.position.y = -2;
+                this.tornadoGroup.setAttribute('visible', 'false');
+                
+                // Hide Objects
+                this.objMeja.setAttribute('visible', 'false');
+                this.objMeja.object3D.position.y = -10;
+                this.objMenara.setAttribute('visible', 'false');
+                this.objMenara.object3D.position.y = -10;
+                this.objBunker.setAttribute('visible', 'false');
+                this.objBunker.object3D.position.y = -10;
+            },
+
+            startGempa: function() {
+                this.currentState = 'gempa';
+                this.hideHub();
+                this.setInstruction('AWAS GEMPA BUMI!\nSegera merunduk dan cari Meja untuk berlindung!', '#FF3333');
+                
+                // Shake Camera Rig
+                this.earthquakeRig.setAttribute('animation__shake', 'property: position; from: -0.1 0 -0.1; to: 0.1 0 0.1; dur: 100; loop: true; dir: alternate');
+                
+                // Show Meja (Table)
+                this.objMeja.setAttribute('visible', 'true');
+                this.objMeja.object3D.position.set(0, 0, -4);
+                
+                // Play sound (simulated by text for now)
+            },
+
+            startTsunami: function() {
+                this.currentState = 'tsunami';
+                this.hideHub();
+                this.setInstruction('AIR LAUT SURUT! PERINGATAN TSUNAMI!\nSegera lari ke tempat yang tinggi (Menara)!', '#3399FF');
+                
+                // Change environment to beach-like (contact)
+                this.env.setAttribute('environment', 'preset: contact; groundColor: #E3C16F');
+                
+                // Rise water
+                this.waterPlane.setAttribute('visible', 'true');
+                this.waterPlane.setAttribute('animation', 'property: position; to: 0 4 0; dur: 15000; easing: linear');
+                
+                // Show Tower
+                this.objMenara.setAttribute('visible', 'true');
+                this.objMenara.object3D.position.set(4, 0, -6);
+            },
+
+            startPutingBeliung: function() {
+                this.currentState = 'putingbeliung';
+                this.hideHub();
+                this.setInstruction('ANGIN PUTING BELIUNG MENDENGKAT!\nMasuk ke dalam Bunker Bawah Tanah!', '#AAAAAA');
+                
+                // Change environment to dark and stormy
+                this.env.setAttribute('environment', 'preset: default; skyColor: #222222; lighting: none');
+                
+                // Show Tornado
+                this.tornadoGroup.setAttribute('visible', 'true');
+                
+                // Show Bunker
+                this.objBunker.setAttribute('visible', 'true');
+                this.objBunker.object3D.position.set(-3, 0, -5);
+            },
+
+            winCondition: function() {
+                this.setInstruction('SELAMAT! ANDA BERHASIL MENYELAMATKAN DIRI!\nProsedur yang Anda lakukan tepat.', '#33FF33');
+                this.earthquakeRig.removeAttribute('animation__shake');
+                
+                setTimeout(() => {
+                    this.showHub();
+                }, 4000);
+            }
+        });
+
+        // Hover Effect Component for Buttons
+        AFRAME.registerComponent('hover-effect', {
+            init: function () {
+                var el = this.el;
+                var defaultColor = el.getAttribute('material').color;
+                
+                el.addEventListener('mouseenter', function () {
+                    el.setAttribute('material', 'color', '#FFCC00');
+                    el.setAttribute('scale', '1.1 1.1 1.1');
+                });
+                
+                el.addEventListener('mouseleave', function () {
+                    el.setAttribute('material', 'color', defaultColor);
+                    el.setAttribute('scale', '1 1 1');
+                });
+            }
+        });
+
+        // Script to hide 2D UI and start VR mode
+        function startVR() {
+            document.getElementById('ui-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('ui-overlay').style.display = 'none';
+            }, 1000);
+        }
+    </script>
+</head>
+<body>
+    <div id="ui-overlay">
+        <div class="natgeo-border">
+            <h1 class="natgeo-title">Mitigasi Bencana</h1>
+            <p class="natgeo-text">
+                Selamat datang di platform Simulasi Realitas Virtual (VR).
+                Program ini dirancang khusus untuk mengedukasi langkah-langkah penyelamatan diri secara tanggap dan tepat saat menghadapi kondisi darurat bencana alam di lingkungan sekitar Anda.<br><br>
+                <strong>Kompatibel dengan Meta Quest 3.</strong> Jika menggunakan browser PC/Mobile, gunakan mouse/sentuhan layar untuk menggeser pandangan dan mengklik objek.
+            </p>
+            <button class="start-btn" onclick="startVR()">Mulai Eksplorasi</button>
+        </div>
+    </div>
+
+    <a-scene game-manager cursor="rayOrigin: mouse">
+        <!-- Asset Management -->
+        <a-assets>
+            <img id="groundTexture" src="https://cdn.aframe.io/a-painter/images/floor.jpg" crossorigin="anonymous">
+            <mixin id="btn-font" text="font: mozillavr; align: center; width: 4; color: white;"></mixin>
+        </a-assets>
+
+        <!-- Camera Rig for Movement and Shaking -->
+        <a-entity id="rig" position="0 0 0">
+            <!-- Camera / Head -->
+            <a-camera position="0 1.6 0">
+                <!-- Gaze Cursor for VR headsets without controllers or as fallback -->
+                <a-entity cursor="fuse: false; rayOrigin: entity;"
+                          position="0 0 -1"
+                          geometry="primitive: ring; radiusInner: 0.02; radiusOuter: 0.03"
+                          material="color: #FFCC00; shader: flat"
+                          raycaster="objects: .clickable">
+                </a-entity>
+                
+                <!-- Persistent HUD (Heads Up Display) for Instructions -->
+                <a-entity position="0 -0.5 -1.5">
+                    <a-plane width="2.5" height="0.4" color="#000000" opacity="0.7"></a-plane>
+                    <a-text id="instruction-text" value="PILIH SIMULASI BENCANA:\nArahkan kursor lalu klik" color="#FFCC00" align="center" position="0 0 0.01" width="2.5"></a-text>
+                </a-entity>
+            </a-camera>
+
+            <!-- Meta Quest Laser Controls (Right Hand) -->
+            <a-entity laser-controls="hand: right" raycaster="objects: .clickable; far: 20"></a-entity>
+            <a-entity laser-controls="hand: left" raycaster="objects: .clickable; far: 20"></a-entity>
+        </a-entity>
+
+        <!-- Environment (Forest by default) -->
+        <a-entity id="world-env" environment="preset: forest; skyType: atmosphere; lighting: distant"></a-entity>
+
+        <!-- Main Hub Menu -->
+        <a-entity id="main-hub" position="0 1.5 -3">
+            <a-text value="PILIHAN MENU" align="center" position="0 2 0" width="5" color="#FFCC00" font="mozillavr"></a-text>
+            
+            <!-- Button Gempa Bumi -->
+            <a-entity id="btn-gempa" class="clickable" position="-2 0 0" hover-effect>
+                <a-box color="#8B4513" depth="0.2" height="1" width="1.5"></a-box>
+                <a-text value="Gempa Bumi" mixin="btn-font" position="0 0 0.11"></a-text>
+            </a-entity>
+
+            <!-- Button Tsunami -->
+            <a-entity id="btn-tsunami" class="clickable" position="0 0 0" hover-effect>
+                <a-box color="#1E90FF" depth="0.2" height="1" width="1.5"></a-box>
+                <a-text value="Tsunami" mixin="btn-font" position="0 0 0.11"></a-text>
+            </a-entity>
+
+            <!-- Button Puting Beliung -->
+            <a-entity id="btn-putingbeliung" class="clickable" position="2 0 0" hover-effect>
+                <a-box color="#555555" depth="0.2" height="1" width="1.5"></a-box>
+                <a-text value="Puting Beliung" mixin="btn-font" position="0 0 0.11"></a-text>
+            </a-entity>
+        </a-entity>
+
+        
+        <!-- 1. Gempa Bumi Scene Objects -->
+        <!-- Meja (Table) for protection -->
+        <a-entity id="obj-meja" position="0 -10 -4" visible="false">
+            <!-- Hitbox (Invisible bounding box for easier clicking) -->
+            <a-box class="clickable" width="2.2" height="1.2" depth="1.2" position="0 0.5 0" material="opacity: 0; transparent: true" hover-effect></a-box>
+            <!-- Visual Table -->
+            <a-box color="#654321" width="2" height="0.1" depth="1" position="0 0.9 0"></a-box>
+            <a-cylinder color="#3e2723" radius="0.05" height="0.9" position="-0.9 0.45 -0.4"></a-cylinder>
+            <a-cylinder color="#3e2723" radius="0.05" height="0.9" position="0.9 0.45 -0.4"></a-cylinder>
+            <a-cylinder color="#3e2723" radius="0.05" height="0.9" position="-0.9 0.45 0.4"></a-cylinder>
+            <a-cylinder color="#3e2723" radius="0.05" height="0.9" position="0.9 0.45 0.4"></a-cylinder>
+            <a-text value="Berlindung di\nbawah meja!" align="center" position="0 1.5 0" color="#FFF"></a-text>
+        </a-entity>
+
+        <!-- 2. Tsunami Scene Objects -->
+        <!-- Rising Water Plane -->
+        <a-plane id="tsunami-water" color="#0055aa" width="100" height="100" rotation="-90 0 0" position="0 -2 0" material="opacity: 0.8; transparent: true" visible="false"></a-plane>
+        
+        <!-- Menara Evakuasi (Evacuation Tower) -->
+        <a-entity id="obj-menara" position="4 -10 -6" visible="false">
+            <a-cylinder class="clickable" color="#AA3333" radius="1.5" height="6" position="0 3 0" hover-effect></a-cylinder>
+            <a-cylinder color="#CCCCCC" radius="1.8" height="0.5" position="0 6 0"></a-cylinder>
+            <a-text value="Menara\nEvakuasi" align="center" position="0 7 0" color="#FFF" scale="2 2 2"></a-text>
+        </a-entity>
+
+        <!-- 3. Puting Beliung Scene Objects -->
+        <!-- Tornado Effect (Rotating Cones) -->
+        <a-entity id="tornado-effect" position="-3 0 -5" visible="false">
+            <a-entity animation="property: rotation; to: 0 360 0; loop: true; dur: 1000; easing: linear">
+                <a-cone color="#444444" radius-bottom="0.1" radius-top="3" height="10" position="0 5 0" material="opacity: 0.7; transparent: true"></a-cone>
+                <a-cone color="#222222" radius-bottom="0.5" radius-top="4" height="12" position="0 6 0" material="opacity: 0.5; transparent: true"></a-cone>
+            </a-entity>
+        </a-entity>
+        
+        <!-- Bunker -->
+        <a-entity id="obj-bunker" position="-3 -10 -5" visible="false">
+            <a-sphere class="clickable" color="#556B2F" radius="2" position="0 0 0" hover-effect></a-sphere>
+            <a-box color="#333333" width="1" height="1.5" depth="0.1" position="0 0.5 1.9"></a-box>
+            <a-text value="Masuk\nBunker" align="center" position="0 2.5 0" color="#FFF" scale="1.5 1.5 1.5"></a-text>
+        </a-entity>
+
+        <!-- Ambient and Directional Lights -->
+        <a-light type="ambient" color="#FFF" intensity="0.5"></a-light>
+        <a-light type="directional" position="-1 1 1" intensity="0.8"></a-light>
+
+    </a-scene>
+</body>
+</html>
